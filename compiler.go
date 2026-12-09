@@ -1044,7 +1044,13 @@ func (c *compiler) compileModule(module *SourceTextModuleRecord) {
 	c.emit(await) // this to stop us execute once after we initialize globals
 	c.emit(pop)
 
+	bodyStart := len(c.p.code)
 	c.compileStatements(in.Body, true)
+	// The parser sets HasTLA for await and for await, but a suspension the
+	// compiler emits in the module body must also make the module async.
+	if !module.hasTLA && moduleBodySuspends(c.p.code[bodyStart:]) {
+		module.hasTLA = true
+	}
 	c.emit(loadUndef)
 	c.emit(ret)
 	if enter != nil {
@@ -1070,6 +1076,24 @@ func (c *compiler) compileModule(module *SourceTextModuleRecord) {
 		scriptOrModule: m,
 	}
 	c.emit(_loadUndef{}, m, call(0), &setModulePromise{moduleCore: module})
+}
+
+// moduleBodySuspends reports whether compiled module body code can suspend
+// module evaluation: an await, or the async iteration opcodes of a for await
+// loop. Such a module must be evaluated as async even if the parser did not
+// set HasTLA.
+func moduleBodySuspends(code []instruction) bool {
+	for _, ins := range code {
+		switch ins := ins.(type) {
+		case *yieldMarker:
+			if ins.resultType == resultAwait {
+				return true
+			}
+		case _iterateAsyncP, _asyncIterNext, asyncIterClose:
+			return true
+		}
+	}
+	return false
 }
 
 func (c *compiler) compileImportEntry(in importEntry) {
