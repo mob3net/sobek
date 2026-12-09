@@ -589,3 +589,47 @@ func TestModuleTopLevelForAwait(t *testing.T) {
 		t.Fatalf("s = %v, want 6", got)
 	}
 }
+
+func TestPendingSyncModuleSignalsAsyncInsteadOfPanicking(t *testing.T) {
+	rec, err := ParseModule("pending.js", `export const x = 1;`, func(interface{}, string) (ModuleRecord, error) {
+		return nil, fmt.Errorf("no imports")
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rt := New()
+	pending, _, _ := rt.NewPromise()
+	mi := &SourceTextModuleInstance{
+		moduleRecord: rec,
+		pcap:         rt.newPromiseCapability(rt.getPromise()),
+		asyncPromise: pending,
+	}
+	inst, err := mi.ExecuteModule(rt, nil, nil)
+	if err != nil {
+		t.Fatalf("ExecuteModule: %v", err)
+	}
+	if inst != nil {
+		t.Fatalf("instance = %v, want nil to signal async retry", inst)
+	}
+}
+
+func TestModuleTopLevelAwaitWithReplacedPromiseConstructor(t *testing.T) {
+	t.Parallel()
+	fn := runModules(t, map[string]string{
+		`a.js`: `
+			const v = await Promise.resolve(8);
+			globalThis.s = v;
+		`,
+	})
+	rt := New()
+	if _, err := rt.RunString(`Promise.prototype.constructor = function(){};`); err != nil {
+		t.Fatal(err)
+	}
+	promise := fn(rt)
+	if promise.state != PromiseStateFulfilled {
+		t.Fatalf("module promise state = %v, want fulfilled", promise.state)
+	}
+	if got := rt.Get("s"); got == nil || got.ToInteger() != 8 {
+		t.Fatalf("s = %v, want 8", got)
+	}
+}
