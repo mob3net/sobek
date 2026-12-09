@@ -20,33 +20,36 @@ type SourceTextModuleInstance struct {
 	exportGetters map[string]func() Value
 	pcap          *promiseCapability
 	asyncPromise  *Promise
+	runner        *asyncRunner
+	resumed       bool
+	runnerFound   bool
 }
 
 func (s *SourceTextModuleInstance) ExecuteModule(rt *Runtime, res, rej func(interface{}) error) (CyclicModuleInstance, error) {
-	promiseP := s.pcap.promise.self.(*Promise)
-	if len(promiseP.fulfillReactions) == 1 {
-		ar := promiseP.fulfillReactions[0].asyncRunner
-		_ = ar.onFulfilled(FunctionCall{Arguments: []Value{_undefined}})
-	}
+	s.start()
 
 	promise := s.asyncPromise
-	if !s.HasTLA() {
-		if res != nil {
-			panic("sobek bug where a not async module was executed as async on")
+	if !s.HasTLA() && res == nil {
+		// A module whose body turned out to suspend despite being classified
+		// sync must be retried by the evaluator as an async module rather than
+		// panicking. Return nil to signal that.
+		if promise != nil && promise.state == PromiseStatePending {
+			return nil, nil
 		}
 		// we handle the failure below so we need to mark this as promise as handled so it doesn't
 		// trigger the PromiseRejectionTracker
-		rt.performPromiseThen(s.asyncPromise, rt.ToValue(func() {}), rt.ToValue(func() {}), nil)
-		switch s.asyncPromise.state {
-		case PromiseStateFulfilled:
-			return s, nil
-		case PromiseStateRejected:
-			return nil, rt.vm.exceptionFromValue(promise.result)
-		case PromiseStatePending:
-			panic("sobek bug where an sync module was not executed synchronously")
-		default:
-			panic("Somehow promise from a module execution is in invalid state")
+		if promise != nil {
+			rt.performPromiseThen(promise, rt.ToValue(func() {}), rt.ToValue(func() {}), nil)
+			switch promise.state {
+			case PromiseStateFulfilled:
+				return s, nil
+			case PromiseStateRejected:
+				return nil, rt.vm.exceptionFromValue(promise.result)
+			default:
+				panic("Somehow promise from a module execution is in invalid state")
+			}
 		}
+		return s, nil
 	}
 	if res == nil {
 		panic("sobek bug where an async module was not executed as async")
@@ -78,6 +81,31 @@ func (s *SourceTextModuleInstance) GetBindingValue(name string) Value {
 
 func (s *SourceTextModuleInstance) HasTLA() bool {
 	return s.moduleRecord.hasTLA
+}
+
+// start resumes the module's initial async function, which is suspended
+// awaiting pcap.promise, exactly once. Looking the runner up by pointer is
+// more reliable than assuming a single fulfil reaction: a re-evaluated or
+// shared module may have a different reaction list, and resuming twice would
+// run the module body twice.
+func (s *SourceTextModuleInstance) start() {
+	if s.resumed {
+		return
+	}
+	s.resumed = true
+	if s.runner != nil {
+		s.runnerFound = true
+		_ = s.runner.onFulfilled(FunctionCall{Arguments: []Value{_undefined}})
+		return
+	}
+	promiseP := s.pcap.promise.self.(*Promise)
+	for _, r := range promiseP.fulfillReactions {
+		if r.asyncRunner != nil {
+			s.runnerFound = true
+			_ = r.asyncRunner.onFulfilled(FunctionCall{Arguments: []Value{_undefined}})
+			return
+		}
+	}
 }
 
 type SourceTextModuleRecord struct {

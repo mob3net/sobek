@@ -4213,6 +4213,18 @@ type setModulePromise struct {
 func (n *setModulePromise) exec(vm *vm) {
 	mi := vm.r.modules[n.moduleCore].(*SourceTextModuleInstance)
 	mi.asyncPromise = vm.pop().Export().(*Promise)
+	if mi.runner == nil {
+		// Remember the async runner suspended on the module start promise.
+		// Its fulfil reaction may be gone by the time the evaluator resumes
+		// the module, but the runner pointer stays valid.
+		p := mi.pcap.promise.self.(*Promise)
+		for _, r := range p.fulfillReactions {
+			if r.asyncRunner != nil {
+				mi.runner = r.asyncRunner
+				break
+			}
+		}
+	}
 	vm.pc++
 }
 

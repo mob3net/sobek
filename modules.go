@@ -276,10 +276,18 @@ func (r *Runtime) innerModuleEvaluation(
 			r.executeAsyncModule(state, c)
 		}
 	} else {
-		c, err = c.ExecuteModule(r, nil, nil)
+		var inst CyclicModuleInstance
+		inst, err = c.ExecuteModule(r, nil, nil)
 		if err != nil {
 			state.evaluationError[c] = err
 			return index, err
+		}
+		if inst == nil {
+			// The module was classified sync but its body suspended. Retry
+			// it as an async module instead of failing the whole graph.
+			state.asyncEvaluationCounter++
+			state.asyncEvaluation[c] = state.asyncEvaluationCounter
+			r.executeAsyncModule(state, c)
 		}
 	}
 
