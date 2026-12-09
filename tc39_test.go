@@ -162,7 +162,6 @@ var (
 	}
 
 	featuresBlackList = []string{
-		"async-iteration",
 		"resizable-arraybuffer",
 		"regexp-duplicate-named-groups",
 		"regexp-unicode-property-escapes",

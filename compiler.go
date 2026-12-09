@@ -314,6 +314,9 @@ type scope struct {
 
 	// function type. If not funcNone, this is a function or a top-level lexical environment
 	funcType funcType
+	// async generator function flags, used to await an explicit return value
+	isAsync     bool
+	isGenerator bool
 
 	// in strict mode
 	strict bool
