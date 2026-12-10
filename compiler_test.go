@@ -3082,6 +3082,43 @@ func TestObjectLiteral__Proto__(t *testing.T) {
 	testScript(SCRIPT, _null, t)
 }
 
+func TestObjectLiteral__Proto__NonValueDefinitions(t *testing.T) {
+	// Only __proto__: value definitions count towards the duplicate check,
+	// methods, accessors, computed keys and shorthand do not.
+	const SCRIPT = `
+	var proto = {};
+	var o = {
+		__proto__: proto,
+		__proto__() { return 1 },
+		get __proto__() { return 2 },
+		set __proto__(v) {},
+		['__proto__']: null,
+	};
+	Object.getPrototypeOf(o) === proto;
+	`
+
+	v, err := New().RunString(SCRIPT)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v != valueTrue {
+		t.Fatalf("Unexpected result: %v", v)
+	}
+}
+
+func TestObjectLiteral__Proto__DuplicateValueDefinitions(t *testing.T) {
+	const SCRIPT = `
+	var o = {
+		__proto__: null,
+		__proto__: null
+	};
+	`
+
+	if _, err := New().RunString(SCRIPT); err == nil {
+		t.Fatal("Expected a SyntaxError")
+	}
+}
+
 func TestEmptyCodeError(t *testing.T) {
 	if _, err := New().RunString(`i`); err == nil {
 		t.Fatal("Expected an error")

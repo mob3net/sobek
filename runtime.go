@@ -126,6 +126,11 @@ type global struct {
 
 	AsyncFunctionPrototype *Object
 
+	AsyncIteratorPrototype          *Object
+	AsyncGeneratorFunctionPrototype *Object
+	AsyncGeneratorFunction          *Object
+	AsyncGeneratorPrototype         *Object
+
 	Iterator                      *Object
 	IteratorPrototype             *Object
 	IteratorHelperPrototype       *Object
@@ -645,6 +650,26 @@ func (r *Runtime) newGeneratorMethod(name unistring.String, length int, strict b
 func (r *Runtime) newAsyncMethod(name unistring.String, length int, strict bool) (f *asyncMethodFuncObject) {
 	f = &asyncMethodFuncObject{}
 	r.initBaseJsFunction(&f.baseJsFuncObject, strict)
+	f.val.self = f
+	f.init(name, intToValue(int64(length)))
+	return
+}
+
+func (r *Runtime) newAsyncGeneratorFunc(name unistring.String, length int, strict bool) (f *asyncGeneratorFuncObject) {
+	f = &asyncGeneratorFuncObject{}
+	r.initBaseJsFunction(&f.baseJsFuncObject, strict)
+	f.class = classFunction
+	f.prototype = r.getAsyncGeneratorFunctionPrototype()
+	f.val.self = f
+	f.init(name, intToValue(int64(length)))
+	f._putProp("prototype", r.newBaseObject(r.getAsyncGeneratorPrototype(), classObject).val, true, false, false)
+	return
+}
+
+func (r *Runtime) newAsyncGeneratorMethod(name unistring.String, length int, strict bool) (f *asyncGeneratorMethodFuncObject) {
+	f = &asyncGeneratorMethodFuncObject{}
+	r.initBaseJsFunction(&f.baseJsFuncObject, strict)
+	f.prototype = r.getAsyncGeneratorFunctionPrototype()
 	f.val.self = f
 	f.init(name, intToValue(int64(length)))
 	return
@@ -2948,29 +2973,42 @@ func (r *Runtime) createAsyncFromSyncIterator(syncIter *iteratorRecord) *iterato
 		r.performPromiseThen(valueWrapper.self.(*Promise), onFulfilled, onRejected, pcap)
 	}
 
-	next := func(FunctionCall) Value {
+	next := func(call FunctionCall) Value {
 		pcap := r.newPromiseCapability(r.getPromise())
 		pcap.try(func() {
 			if syncIter.next == nil {
 				panic(r.NewTypeError("iterator.next is not a function"))
 			}
-			continuation(r.toObject(syncIter.next(FunctionCall{This: syncIter.iterator})), pcap, true)
+			continuation(r.toObject(syncIter.next(FunctionCall{This: syncIter.iterator, Arguments: call.Arguments})), pcap, true)
 		})
 		return pcap.promise
 	}
-	ret := func(FunctionCall) Value {
+	ret := func(call FunctionCall) Value {
 		pcap := r.newPromiseCapability(r.getPromise())
 		pcap.try(func() {
 			if method := toMethod(syncIter.iterator.self.getStr("return", nil)); method != nil {
-				continuation(r.toObject(method(FunctionCall{This: syncIter.iterator})), pcap, false)
+				continuation(r.toObject(method(FunctionCall{This: syncIter.iterator, Arguments: call.Arguments})), pcap, false)
 			} else {
 				pcap.resolve(r.createIterResultObject(_undefined, true))
 			}
 		})
 		return pcap.promise
 	}
+	thr := func(call FunctionCall) Value {
+		pcap := r.newPromiseCapability(r.getPromise())
+		pcap.try(func() {
+			method := toMethod(syncIter.iterator.self.getStr("throw", nil))
+			if method == nil {
+				_ = r.vm.try(syncIter.returnIter)
+				panic(r.NewTypeError("The iterator does not provide a 'throw' method"))
+			}
+			continuation(r.toObject(method(FunctionCall{This: syncIter.iterator, Arguments: call.Arguments})), pcap, false)
+		})
+		return pcap.promise
+	}
 	iter := r.NewObject()
 	iter.self._putProp("return", r.newNativeFunc(ret, "return", 0), true, false, true)
+	iter.self._putProp("throw", r.newNativeFunc(thr, "throw", 0), true, false, true)
 	return &iteratorRecord{iterator: iter, next: next}
 }
 
