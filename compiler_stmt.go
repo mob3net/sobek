@@ -781,6 +781,11 @@ func (c *compiler) compileReturnStatement(v *ast.ReturnStatement) {
 	}
 	if v.Argument != nil {
 		c.emitExpr(c.compileExpression(v.Argument), true)
+		// An async generator awaits an explicit return value here and again
+		// when the generator completes, unlike an async function.
+		if s := c.scope.nearestFunction(); s != nil && s.isAsync && s.isGenerator {
+			c.emit(await)
+		}
 	} else {
 		c.emit(loadUndef)
 	}

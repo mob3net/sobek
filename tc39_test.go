@@ -56,40 +56,6 @@ var (
 		// floating point date calculations
 		"test/built-ins/Date/UTC/fp-evaluation-order.js": true,
 
-		// async generator
-		"test/language/expressions/optional-chaining/member-expression.js":                                                                            true,
-		"test/language/expressions/class/elements/same-line-async-method-rs-static-async-generator-method-privatename-identifier-alt.js":              true,
-		"test/language/expressions/class/elements/same-line-async-method-rs-static-async-generator-method-privatename-identifier.js":                  true,
-		"test/language/destructuring/binding/syntax/destructuring-object-parameters-function-arguments-length.js":                                     true,
-		"test/language/destructuring/binding/syntax/destructuring-array-parameters-function-arguments-length.js":                                      true,
-		"test/language/comments/hashbang/function-constructor.js":                                                                                     true,
-		"test/language/statements/class/elements/after-same-line-static-async-method-rs-static-async-generator-method-privatename-identifier.js":      true,
-		"test/language/statements/class/elements/after-same-line-static-async-method-rs-static-async-generator-method-privatename-identifier-alt.js":  true,
-		"test/language/statements/class/elements/same-line-async-method-rs-static-async-generator-method-privatename-identifier.js":                   true,
-		"test/language/statements/class/elements/same-line-async-method-rs-static-async-generator-method-privatename-identifier-alt.js":               true,
-		"test/language/expressions/class/elements/after-same-line-static-async-method-rs-static-async-generator-method-privatename-identifier-alt.js": true,
-		"test/language/expressions/class/elements/after-same-line-static-async-method-rs-static-async-generator-method-privatename-identifier.js":     true,
-		"test/built-ins/Object/seal/seal-asyncgeneratorfunction.js":                                                                                   true,
-		"test/language/statements/switch/scope-lex-async-generator.js":                                                                                true,
-		"test/language/statements/class/elements/private-async-generator-method-name.js":                                                              true,
-		"test/language/expressions/class/elements/private-async-generator-method-name.js":                                                             true,
-		"test/language/expressions/async-generator/name.js":                                                                                           true,
-		"test/language/statements/class/elements/same-line-gen-rs-static-async-generator-method-privatename-identifier.js":                            true,
-		"test/language/statements/class/elements/same-line-gen-rs-static-async-generator-method-privatename-identifier-alt.js":                        true,
-		"test/language/statements/class/elements/new-sc-line-gen-rs-static-async-generator-method-privatename-identifier.js":                          true,
-		"test/language/statements/class/elements/new-sc-line-gen-rs-static-async-generator-method-privatename-identifier-alt.js":                      true,
-		"test/language/statements/class/elements/after-same-line-static-gen-rs-static-async-generator-method-privatename-identifier.js":               true,
-		"test/language/statements/class/elements/after-same-line-static-gen-rs-static-async-generator-method-privatename-identifier-alt.js":           true,
-		"test/language/statements/class/elements/after-same-line-gen-rs-static-async-generator-method-privatename-identifier.js":                      true,
-		"test/language/statements/class/elements/after-same-line-gen-rs-static-async-generator-method-privatename-identifier-alt.js":                  true,
-		"test/language/expressions/class/elements/same-line-gen-rs-static-async-generator-method-privatename-identifier.js":                           true,
-		"test/language/expressions/class/elements/same-line-gen-rs-static-async-generator-method-privatename-identifier-alt.js":                       true,
-		"test/language/expressions/class/elements/new-sc-line-gen-rs-static-async-generator-method-privatename-identifier.js":                         true,
-		"test/language/expressions/class/elements/new-sc-line-gen-rs-static-async-generator-method-privatename-identifier-alt.js":                     true,
-		"test/language/expressions/class/elements/after-same-line-static-gen-rs-static-async-generator-method-privatename-identifier.js":              true,
-		"test/language/expressions/class/elements/after-same-line-static-gen-rs-static-async-generator-method-privatename-identifier-alt.js":          true,
-		"test/language/expressions/class/elements/after-same-line-gen-rs-static-async-generator-method-privatename-identifier.js":                     true,
-		"test/language/expressions/class/elements/after-same-line-gen-rs-static-async-generator-method-privatename-identifier-alt.js":                 true,
 		// async iterator
 		// "test/language/expressions/dynamic-import/for-await-resolution-and-error.js": true,
 
@@ -162,7 +128,6 @@ var (
 	}
 
 	featuresBlackList = []string{
-		"async-iteration",
 		"resizable-arraybuffer",
 		"regexp-duplicate-named-groups",
 		"regexp-unicode-property-escapes",
@@ -191,22 +156,7 @@ var (
 		"import-attributes",
 		"import-defer",
 	}
-
-	// Path prefixes of tests that are run despite having a blacklisted feature.
-	featuresBlackListExceptions = map[string][]string{
-		// async generators are not supported yet, but for-await-of is
-		"async-iteration": {"test/language/statements/for-await-of/"},
-	}
 )
-
-func isFeatureBlackListException(feature, name string) bool {
-	for _, prefix := range featuresBlackListExceptions[feature] {
-		if strings.HasPrefix(name, prefix) {
-			return true
-		}
-	}
-	return false
-}
 
 func init() {
 	skip := func(prefixes ...string) {
@@ -611,9 +561,6 @@ func (ctx *tc39TestCtx) runTC39File(name string, t testing.TB) {
 	}
 	if meta.Es5id == "" {
 		for _, feature := range meta.Features {
-			if isFeatureBlackListException(feature, name) {
-				continue
-			}
 			for _, bl := range featuresBlackList {
 				if feature == bl {
 					t.Skip("Blacklisted feature")
